@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文字起こし ─ 授業・会議・面談の記録</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Old+Mincho:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --sumi:#1B1E26;      /* 墨 : 本文 */
+  --ai:#2A4472;        /* 藍 : 構造・ラベル */
+  --shu:#C9342B;       /* 朱 : 収録中・赤ペン */
+  --ground:#E9EBE6;    /* 下地 */
+  --paper:#FFFFFF;     /* 紙 */
+  --pencil:#8E949B;    /* 鉛筆 : 未確定・補助 */
+  --line:#D5D8D2;
+  --radius:3px;
+  --mincho:"Zen Old Mincho","Hiragino Mincho ProN","Yu Mincho",serif;
+  --gothic:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
+  --mono:"IBM Plex Mono","SFMono-Regular",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--ground);
+  color:var(--sumi);
+  font-family:var(--gothic);
+  font-size:15px;
+  line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+
+/* ── ヘッダー ───────────────────────────── */
+.bar{
+  position:sticky;top:0;z-index:20;
+  display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+  padding:14px 22px;
+  background:var(--paper);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:baseline;gap:12px;margin-right:auto}
+.brand h1{
+  font-family:var(--mincho);font-weight:700;font-size:21px;
+  letter-spacing:.14em;margin:0;
+}
+.brand .sub{font-size:11px;color:var(--pencil);letter-spacing:.12em}
+.modes{display:flex;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.mode{
+  background:transparent;border:0;padding:7px 16px;cursor:pointer;
+  font-size:13px;letter-spacing:.06em;color:var(--pencil);
+}
+.mode + .mode{border-left:1px solid var(--line)}
+.mode.is-on{background:var(--ai);color:#fff}
+
+/* ── レイアウト ─────────────────────────── */
+.grid{
+  display:grid;grid-template-columns:352px minmax(0,1fr);
+  gap:20px;align-items:start;
+  max-width:1320px;margin:0 auto;padding:20px 22px 60px;
+}
+.side{display:flex;flex-direction:column;gap:16px;position:sticky;top:78px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.card h2{
+  font-family:var(--mincho);font-size:14px;font-weight:700;
+  letter-spacing:.16em;margin:0 0 14px;color:var(--ai);
+}
+.hint{font-size:11.5px;line-height:1.7;color:var(--pencil);margin:8px 0 0}
+
+/* ── ボタン ─────────────────────────────── */
+.btn{
+  border:1px solid var(--line);background:var(--paper);
+  padding:9px 14px;border-radius:var(--radius);cursor:pointer;
+  font-size:13px;letter-spacing:.04em;transition:background .15s,border-color .15s;
+}
+.btn:hover{background:var(--ground)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn--go{width:100%;background:var(--shu);border-color:var(--shu);color:#fff;font-size:15px;padding:13px}
+.btn--go:hover{background:#b02c24;border-color:#b02c24}
+.btn--stop{width:100%;background:var(--sumi);border-color:var(--sumi);color:#fff;font-size:15px;padding:13px}
+.btn--stop:hover{background:#000}
+.btn--ai{width:100%;background:var(--ai);border-color:var(--ai);color:#fff;padding:11px}
+.btn--ai:hover{background:#1d3157;border-color:#1d3157}
+.btn--sm{padding:5px 10px;font-size:12px}
+
+/* ── 収録メーター（署名要素）──────────────── */
+.meter{display:flex;align-items:flex-end;gap:3px;height:46px;margin:4px 0 14px}
+.meter i{
+  flex:1;background:var(--line);border-radius:1px;
+  height:100%;transform:scaleY(.06);transform-origin:bottom;
+  transition:transform .07s linear;
+}
+.meter.is-live i{background:var(--shu)}
+.status{
+  display:flex;align-items:center;justify-content:space-between;
+  font-family:var(--mono);font-size:12px;color:var(--pencil);margin-bottom:2px;
+}
+.status .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--line);margin-right:7px}
+.status.is-live .dot{background:var(--shu);animation:beat 1.2s infinite}
+.status.is-live .label{color:var(--shu)}
+@keyframes beat{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* ── フォーム ───────────────────────────── */
+.field{display:block;margin-bottom:12px}
+.field span{display:block;font-size:11px;letter-spacing:.12em;color:var(--ai);margin-bottom:5px}
+.field input,.field textarea,.field select{
+  width:100%;padding:8px 10px;border:1px solid var(--line);
+  border-radius:var(--radius);background:#FCFCFB;
+}
+.field textarea{resize:vertical;min-height:64px;line-height:1.6}
+.check{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--pencil);cursor:pointer}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:12px}
+.preset{
+  border:1px solid var(--line);background:var(--paper);border-radius:var(--radius);
+  padding:9px 6px;font-size:12.5px;cursor:pointer;text-align:center;
+}
+.preset:hover{border-color:var(--ai);color:var(--ai)}
+.preset.is-on{background:var(--ai);border-color:var(--ai);color:#fff}
+.drop{
+  border:1px dashed var(--line);border-radius:var(--radius);
+  padding:26px 14px;text-align:center;cursor:pointer;color:var(--pencil);font-size:13px;
+}
+.drop.is-over{border-color:var(--shu);color:var(--shu);background:#fdf6f5}
+
+/* ── 原稿 ───────────────────────────────── */
+.sheet{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);min-height:70vh}
+.sheet-head{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:13px 20px;border-bottom:1px solid var(--line);
+}
+.sheet-head h2{font-family:var(--mincho);font-size:14px;letter-spacing:.16em;margin:0;color:var(--ai)}
+.count{font-family:var(--mono);font-size:12px;color:var(--pencil);margin-right:auto}
+.script{padding:26px 26px 8px}
+.seg{display:flex;gap:16px;padding:2px 0 8px}
+.seg time{
+  flex:none;width:56px;padding-top:5px;
+  font-family:var(--mono);font-size:11px;color:var(--pencil);text-align:right;
+}
+.seg .body{
+  flex:1;border-left:2px solid var(--shu);padding:2px 0 2px 16px;
+  font-family:var(--mincho);font-size:17px;line-height:2;
+  outline:none;white-space:pre-wrap;word-break:break-word;
+}
+.seg .body:focus{background:#FFFCF5}
+.script.no-time .seg time{display:none}
+.interim{
+  padding:0 26px 26px 98px;margin:0;
+  font-family:var(--mincho);font-size:17px;line-height:2;color:var(--pencil);
+}
+.script.no-time ~ .interim{padding-left:42px}
+.empty{padding:70px 26px;text-align:center;color:var(--pencil);font-size:13.5px;line-height:2}
+
+/* ── AI 出力 ────────────────────────────── */
+.out{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.out h3{font-family:var(--mincho);font-size:13px;letter-spacing:.14em;color:var(--ai);margin:0 0 8px}
+.out-body{font-size:14px;line-height:1.9;max-height:46vh;overflow:auto}
+.out-body h4{font-family:var(--mincho);font-size:14px;margin:16px 0 4px;color:var(--ai)}
+.out-body ul{margin:6px 0;padding-left:18px}
+.out-body p{margin:8px 0}
+.tools{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+.note{
+  font-size:11.5px;color:var(--shu);border-left:2px solid var(--shu);
+  padding-left:9px;margin:12px 0 0;line-height:1.7;
+}
+.alert{
+  background:#FDF3F2;border:1px solid #EBC3BF;color:#8E2B24;
+  padding:10px 12px;border-radius:var(--radius);font-size:12.5px;line-height:1.7;margin:12px 0 0;
+}
+.spin{display:inline-block;width:11px;height:11px;border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-1px;margin-right:7px}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+footer{
+  max-width:1320px;margin:0 auto;padding:0 22px 50px;
+  font-size:11.5px;color:var(--pencil);line-height:1.9;
+}
+footer b{color:var(--sumi)}
+
+@media (max-width:900px){
+  .grid{grid-template-columns:1fr;padding:14px}
+  .side{position:static}
+  .script{padding:18px 16px 8px}
+  .seg .body{font-size:16px;padding-left:12px}
+  .interim{padding:0 16px 20px 74px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <h1>文字起こし</h1>
+    <span class="sub">授業・会議・面談の記録</span>
+  </div>
+  <nav class="modes">
+    <button class="mode is-on" data-mode="live">マイク</button>
+    <button class="mode" data-mode="file">音声ファイル</button>
+  </nav>
+</header>
+
+<main class="grid">
+  <aside class="side">
+
+    <!-- 収録 -->
+    <section class="card" id="livePanel">
+      <h2>収録</h2>
+      <div class="status" id="status"><span><i class="dot"></i><span class="label">待機中</span></span><span id="clock">00:00</span></div>
+      <div class="meter" id="meter"></div>
+      <button class="btn--go" id="recBtn">録音して文字にする</button>
+      <label class="check" style="margin-top:12px"><input type="checkbox" id="tsOn" checked>時刻を残す</label>
+      <p class="hint">Chrome / Edge で動きます。ブラウザの音声認識を使うので、音声はGoogleの認識サーバーに送られます。個人が特定できる話は録らないでください。</p>
+      <div id="liveAlert"></div>
+    </section>
+
+    <!-- 音声ファイル -->
+    <section class="card" id="filePanel" hidden>
+      <h2>音声ファイル</h2>
+      <div class="drop" id="drop">ここに音声ファイルを落とす<br>または <u>選ぶ</u><br><span style="font-size:11px">mp3 / m4a / wav / ogg ・ 20MBまで</span></div>
+      <input type="file" id="fileInput" accept="audio/*" hidden>
+      <div id="fileInfo" class="hint"></div>
+      <audio id="player" controls style="width:100%;margin-top:10px;display:none"></audio>
+      <button class="btn--ai" id="fileGo" style="margin-top:12px" disabled>この音声を文字にする</button>
+      <p class="hint">Gemini が聞き取ります。下の欄にAPIキーが必要です。長い録音は数分かかります。</p>
+      <div id="fileAlert"></div>
+    </section>
+
+    <!-- AI -->
+    <section class="card" id="aiPanel">
+      <h2>AIで整える</h2>
+      <label class="field"><span>GEMINI API キー</span><input type="password" id="apiKey" placeholder="AIza… （この画面だけで保持）" autocomplete="off"></label>
+      <label class="field"><span>モデル</span>
+        <input id="model" list="modelList" value="gemini-3.6-flash">
+        <datalist id="modelList">
+          <option value="gemini-3.6-flash">
+          <option value="gemini-3.1-flash-lite">
+          <option value="gemini-2.5-flash">
+        </datalist>
+      </label>
+      <div class="presets">
+        <button class="preset is-on" data-p="clean">整文する</button>
+        <button class="preset" data-p="summary">要点をとる</button>
+        <button class="preset" data-p="minutes">記録にする</button>
+        <button class="preset" data-p="lesson">授業をふり返る</button>
+      </div>
+      <label class="field"><span>追加の指示（任意）</span><textarea id="extra" placeholder="例：中学生にも読める言葉づかいにそろえる"></textarea></label>
+      <button class="btn--ai" id="aiGo">実行する</button>
+      <div id="aiAlert"></div>
+      <div class="out" id="outWrap" hidden>
+        <h3>AIの下書き</h3>
+        <div class="out-body" id="outBody"></div>
+        <div class="tools">
+          <button class="btn btn--sm" data-copy="out">コピー</button>
+          <button class="btn btn--sm" data-dl="md">.md で保存</button>
+          <button class="btn btn--sm" id="applyBtn">本文を置き換える</button>
+        </div>
+        <p class="note">AIの出力は下書きです。聞き取り違い・言い換え・抜けがあります。必ず原稿と照らし合わせて、最後は自分の判断で直してください。</p>
+      </div>
+    </section>
+  </aside>
+
+  <!-- 原稿 -->
+  <section class="sheet">
+    <div class="sheet-head">
+      <h2>原稿</h2>
+      <span class="count" id="count">0 字</span>
+      <button class="btn btn--sm" data-copy="script">コピー</button>
+      <button class="btn btn--sm" data-dl="txt">.txt で保存</button>
+      <button class="btn btn--sm" id="clearBtn">全部消す</button>
+    </div>
+    <div class="script" id="script"></div>
+    <p class="interim" id="interim"></p>
+  </section>
+</main>
+
+<footer>
+  <b>使い方の約束</b>　生徒名・保護者名・住所などの個人情報は入力しない。APIキーはリポジトリに書き込まず、この画面に毎回貼る。AIの出力は仮説であって答えではない ── 判断するのは人。
+</footer>
+
+<script>
+'use strict';
+
+/* ══ 状態 ══════════════════════════════════ */
+const S = {
+  mode: 'live',
+  segs: [],            // {t:秒, text:文字列}
+  recording: false,
+  startedAt: 0,
+  lastAt: 0,
+  preset: 'clean',
+  file: null,
+  aiText: ''
+};
+const $ = id => document.getElementById(id);
+
+/* ══ 画面切り替え ═══════════════════════════ */
+document.querySelectorAll('.mode').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.mode').forEach(x => x.classList.toggle('is-on', x === b));
+  S.mode = b.dataset.mode;
+  $('livePanel').hidden = S.mode !== 'live';
+  $('filePanel').hidden = S.mode !== 'file';
+});
+
+/* ══ メーター ══════════════════════════════ */
+const BARS = 22;
+const meter = $('meter');
+for (let i = 0; i < BARS; i++) meter.appendChild(document.createElement('i'));
+const bars = [...meter.children];
+let audioCtx, analyser, micStream, rafId;
+
+async function startMeter() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 64;
+    audioCtx.createMediaStreamSource(micStream).connect(analyser);
+    meter.classList.add('is-live');
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const tick = () => {
+      analyser.getByteFrequencyData(data);
+      bars.forEach((bar, i) => {
+        const v = data[Math.floor(i * data.length / BARS)] / 255;
+        bar.style.transform = 'scaleY(' + Math.max(0.06, Math.min(1, v * 1.6)) + ')';
+      });
+      rafId = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) { /* メーターが出なくても認識は続ける */ }
+}
+function stopMeter() {
+  cancelAnimationFrame(rafId);
+  meter.classList.remove('is-live');
+  bars.forEach(b => b.style.transform = 'scaleY(.06)');
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  if (audioCtx) audioCtx.close();
+  micStream = audioCtx = null;
+}
+
+/* ══ 音声認識 ══════════════════════════════ */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, keepGoing = false, clockId = null;
+
+if (!SR) {
+  $('recBtn').disabled = true;
+  $('liveAlert').innerHTML = '<div class="alert">このブラウザはマイクからの文字起こしに対応していません。Chrome か Edge で開くか、「音声ファイル」に切り替えてください。</div>';
+}
+
+function fmt(sec) {
+  const m = String(Math.floor(sec / 60)).padStart(2, '0');
+  const s = String(Math.floor(sec % 60)).padStart(2, '0');
+  return m + ':' + s;
+}
+
+function startRec() {
+  if (!SR) return;
+  rec = new SR();
+  rec.lang = 'ja-JP';
+  rec.continuous = true;
+  rec.interimResults = true;
+
+  rec.onresult = ev => {
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      const txt = r[0].transcript.trim();
+      if (!txt) continue;
+      if (r.isFinal) {
+        S.segs.push({ t: S.lastAt, text: txt });
+        S.lastAt = (Date.now() - S.startedAt) / 1000;
+        drawScript();
+      } else {
+        interim += txt;
+      }
+    }
+    $('interim').textContent = interim;
+  };
+
+  rec.onerror = ev => {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') {
+      $('liveAlert').innerHTML = '<div class="alert">マイクが使えませんでした。ブラウザのアドレスバー横からマイクを「許可」にして、もう一度押してください。</div>';
+      stopRec();
+    }
+  };
+
+  rec.onend = () => { if (keepGoing) setTimeout(() => { try { rec.start(); } catch (e) {} }, 250); };
+
+  keepGoing = true;
+  S.recording = true;
+  if (!S.startedAt) { S.startedAt = Date.now(); S.lastAt = 0; }
+  try { rec.start(); } catch (e) {}
+  startMeter();
+
+  $('recBtn').className = 'btn--stop';
+  $('recBtn').textContent = '止める';
+  $('status').classList.add('is-live');
+  $('status').querySelector('.label').textContent = '収録中';
+  $('liveAlert').innerHTML = '';
+  clockId = setInterval(() => $('clock').textContent = fmt((Date.now() - S.startedAt) / 1000), 500);
+}
+
+function stopRec() {
+  keepGoing = false;
+  S.recording = false;
+  if (rec) { try { rec.stop(); } catch (e) {} }
+  stopMeter();
+  clearInterval(clockId);
+  $('interim').textContent = '';
+  $('recBtn').className = 'btn--go';
+  $('recBtn').textContent = S.segs.length ? '続きを録音する' : '録音して文字にする';
+  $('status').classList.remove('is-live');
+  $('status').querySelector('.label').textContent = '待機中';
+}
+
+$('recBtn').onclick = () => S.recording ? stopRec() : startRec();
+
+/* ══ 原稿の描画 ════════════════════════════ */
+function drawScript() {
+  const box = $('script');
+  box.classList.toggle('no-time', !$('tsOn').checked);
+  if (!S.segs.length) {
+    box.innerHTML = '<div class="empty">まだ何もありません。<br>左の「録音して文字にする」を押すと、ここに話した言葉が並びます。<br>あとから直接クリックして直せます。</div>';
+  } else {
+    box.innerHTML = '';
+    S.segs.forEach((seg, i) => {
+      const row = document.createElement('div');
+      row.className = 'seg';
+      const t = document.createElement('time');
+      t.textContent = fmt(seg.t);
+      const b = document.createElement('div');
+      b.className = 'body';
+      b.contentEditable = 'true';
+      b.spellcheck = false;
+      b.textContent = seg.text;
+      b.oninput = () => { S.segs[i].text = b.textContent; updateCount(); };
+      row.append(t, b);
+      box.append(row);
+    });
+  }
+  updateCount();
+}
+function updateCount() {
+  $('count').textContent = plain(false).replace(/\s/g, '').length + ' 字';
+}
+function plain(withTime) {
+  return S.segs.map(s => (withTime ? '[' + fmt(s.t) + '] ' : '') + s.text).join('\n');
+}
+$('tsOn').onchange = drawScript;
+
+$('clearBtn').onclick = () => {
+  if (!S.segs.length || confirm('原稿を全部消します。戻せません。')) {
+    S.segs = []; S.startedAt = 0; S.lastAt = 0;
+    $('clock').textContent = '00:00';
+    drawScript();
+  }
+};
+
+/* ══ コピー・保存 ═══════════════════════════ */
+function stamp() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+function download(text, ext) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = `文字起こし_${stamp()}.${ext}`; a.click();
+  URL.revokeObjectURL(url);
+}
+document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+  const text = b.dataset.copy === 'out' ? S.aiText : plain($('tsOn').checked);
+  try { await navigator.clipboard.writeText(text); const o = b.textContent; b.textContent = 'コピーしました'; setTimeout(() => b.textContent = o, 1400); }
+  catch (e) { alert('コピーできませんでした。原稿を選んでコピーしてください。'); }
+});
+document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => {
+  b.dataset.dl === 'md' ? download(S.aiText, 'md') : download(plain($('tsOn').checked), 'txt');
+});
+
+/* ══ Gemini ════════════════════════════════ */
+async function gemini(parts) {
+  const key = $('apiKey').value.trim();
+  if (!key) throw new Error('APIキーが空です。Google AI Studio で作ったキーを貼ってください。');
+  const model = $('model').value.trim() || 'gemini-3.6-flash';
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0.2 } })
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const m = data?.error?.message || res.status;
+    if (res.status === 400) throw new Error('キーかモデル名が違うようです（' + m + '）');
+    if (res.status === 429) throw new Error('回数の上限に当たりました。少し待ってからもう一度。');
+    throw new Error(String(m));
+  }
+  const out = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+  if (!out) throw new Error('返事が空でした。音声が短すぎるか、モデルが応答を止めた可能性があります。');
+  return out;
+}
+
+/* ══ 音声ファイル ═══════════════════════════ */
+const drop = $('drop');
+drop.onclick = () => $('fileInput').click();
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('is-over'); };
+drop.ondragleave = () => drop.classList.remove('is-over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('is-over'); takeFile(e.dataTransfer.files[0]); };
+$('fileInput').onchange = e => takeFile(e.target.files[0]);
+
+function takeFile(f) {
+  if (!f) return;
+  $('fileAlert').innerHTML = '';
+  if (!f.type.startsWith('audio/')) { $('fileAlert').innerHTML = '<div class="alert">音声ファイルを選んでください。</div>'; return; }
+  if (f.size > 20 * 1024 * 1024) { $('fileAlert').innerHTML = '<div class="alert">20MBを超えています。短く切り分けてから読み込ませてください。</div>'; return; }
+  S.file = f;
+  $('fileInfo').textContent = f.name + '（' + (f.size / 1048576).toFixed(1) + 'MB）';
+  const p = $('player'); p.src = URL.createObjectURL(f); p.style.display = 'block';
+  $('fileGo').disabled = false;
+}
+
+$('fileGo').onclick = async () => {
+  if (!S.file) return;
+  const btn = $('fileGo');
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>聞き取っています';
+  $('fileAlert').innerHTML = '';
+  try {
+    const b64 = await new Promise((ok, ng) => {
+      const r = new FileReader();
+      r.onload = () => ok(r.result.split(',')[1]);
+      r.onerror = () => ng(new Error('ファイルを読めませんでした。'));
+      r.readAsDataURL(S.file);
+    });
+    const prompt = 'この音声を日本語で文字起こししてください。\n'
+      + '・各行の先頭に [mm:ss] の時刻を付ける\n'
+      + '・話し手が変わったら「A：」「B：」のように区別する\n'
+      + '・聞き取れない箇所は［不明瞭］と書き、推測で埋めない\n'
+      + '・要約や解説は付けず、話された内容だけを書く';
+    const text = await gemini([
+      { inlineData: { mimeType: S.file.type, data: b64 } },
+      { text: prompt }
+    ]);
+    text.split('\n').filter(l => l.trim()).forEach(line => {
+      const m = line.match(/^\[?(\d{1,2}):(\d{2})\]?\s*/);
+      const t = m ? +m[1] * 60 + +m[2] : S.segs.length * 5;
+      S.segs.push({ t, text: line.replace(/^\[?\d{1,2}:\d{2}\]?\s*/, '') });
+    });
+    drawScript();
+    $('fileAlert').innerHTML = '<p class="hint">原稿に流し込みました。誤りは直接クリックして直せます。</p>';
+  } catch (e) {
+    $('fileAlert').innerHTML = '<div class="alert">' + esc(e.message) + '</div>';
+  }
+  btn.disabled = false; btn.textContent = 'この音声を文字にする';
+};
+
+/* ══ AI整形 ════════════════════════════════ */
+const PROMPTS = {
+  clean: '次の文章は音声認識の生データです。話し手の意図を変えずに整えてください。\n・誤変換をなおし、句読点と改行を入れる\n・「えー」「あのー」などのつなぎ言葉は削る\n・内容の追加、要約、言い換えはしない\n・直した確信が持てない箇所は［要確認：元の語］と残す\n整えた本文だけを出力してください。',
+  summary: '次の記録を読み、要点を整理してください。\n・見出し「要点」の下に箇条書きで5〜8点\n・見出し「一言でいうと」の下に3行以内\n・記録にない情報は書かない。根拠が弱い点は「（記録からは断定できない）」と添える',
+  minutes: '次の記録を、あとから読み返せる記録文書にしてください。見出しは「決まったこと」「やること（担当・期限）」「持ち越し」「出た意見」。\n・記録にない担当者や期限を推測で補わない。書かれていなければ「未定」と書く',
+  lesson: '次の記録は授業の音声です。授業改善のための材料を出してください。見出しは「教師の発話と生徒の発話の割合（推定）」「発問の種類（事実・推論・評価）と具体例」「生徒の思考が動いた場面」「次の授業で試せること3つ」。\n・推定はすべて「推定」と明示する\n・生徒を評価する記述はせず、授業の設計に焦点をあてる'
+};
+document.querySelectorAll('.preset').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.preset').forEach(x => x.classList.toggle('is-on', x === b));
+  S.preset = b.dataset.p;
+});
+
+$('aiGo').onclick = async () => {
+  const src = plain(true);
+  if (!src.trim()) { $('aiAlert').innerHTML = '<div class="alert">原稿がまだ空です。先に録音するか、音声ファイルを読み込ませてください。</div>'; return; }
+  const btn = $('aiGo');
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span>考えています';
+  $('aiAlert').innerHTML = '';
+  try {
+    const extra = $('extra').value.trim();
+    const prompt = PROMPTS[S.preset] + (extra ? '\n追加の条件：' + extra : '')
+      + '\n\n──── 記録ここから ────\n' + src + '\n──── 記録ここまで ────';
+    S.aiText = await gemini([{ text: prompt }]);
+    $('outBody').innerHTML = md(S.aiText);
+    $('outWrap').hidden = false;
+  } catch (e) {
+    $('aiAlert').innerHTML = '<div class="alert">' + esc(e.message) + '</div>';
+  }
+  btn.disabled = false; btn.textContent = '実行する';
+};
+
+$('applyBtn').onclick = () => {
+  if (!S.aiText || !confirm('原稿をAIの下書きで置き換えます。時刻の記録は消えます。')) return;
+  S.segs = S.aiText.split('\n').filter(l => l.trim()).map((l, i) => ({ t: i * 5, text: l }));
+  drawScript();
+};
+
+/* ══ 小道具 ════════════════════════════════ */
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function md(src) {
+  const lines = esc(src).split('\n');
+  let html = '', inList = false;
+  const inline = t => t.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (/^#{1,4}\s/.test(l)) { if (inList) { html += '</ul>'; inList = false; } html += '<h4>' + inline(l.replace(/^#+\s/, '')) + '</h4>'; }
+    else if (/^([-*・]|\d+[.)])\s/.test(l)) { if (!inList) { html += '<ul>'; inList = true; } html += '<li>' + inline(l.replace(/^([-*・]|\d+[.)])\s/, '')) + '</li>'; }
+    else if (!l) { if (inList) { html += '</ul>'; inList = false; } }
+    else { if (inList) { html += '</ul>'; inList = false; } html += '<p>' + inline(l) + '</p>'; }
+  }
+  return html + (inList ? '</ul>' : '');
+}
+
+window.addEventListener('beforeunload', e => {
+  if (S.segs.length) { e.preventDefault(); e.returnValue = ''; }
+});
+
+drawScript();
+</script>
+</body>
+</html>
